@@ -1,0 +1,1302 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[letterpaper,textwidth=6.35in,textheight=9.03in,centering,footskip=27pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,microtype,xcolor}
+\definecolor{ink}{RGB}{23,47,78}
+\definecolor{teal}{RGB}{0,91,95}
+\usepackage[colorlinks=true,linkcolor=ink,citecolor=teal,urlcolor=teal,
+  pdfauthor={Peiwei Wu and Qian Peng},
+  pdftitle={Information Bounds for Parallel Permutation Sampling with Bounded Rewrites},
+  pdfsubject={Shared randomness in parallel sampling and masked discrete diffusion},
+  pdfkeywords={permutation sampling, masked diffusion, common information, bounded rewrites}]{hyperref}
+\ifdefined\pdfgentounicode\input{glyphtounicode}\pdfgentounicode=1\fi
+\setlength{\parindent}{1.25em}
+\setlength{\emergencystretch}{1em}
+\setlength{\belowcaptionskip}{5pt}
+\setlength{\abovedisplayskip}{8pt plus 2pt minus 3pt}
+\setlength{\belowdisplayskip}{8pt plus 2pt minus 3pt}
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+\raggedbottom
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\ind}{\mathbf 1}
+\newcommand{\calG}{\mathcal G}
+\newcommand{\calF}{\mathcal F}
+\newcommand{\hard}{\mathrm{p}}
+\newcommand{\soft}{\mathrm{f}}
+\newcommand{\Mp}{M_{\hard}}
+\newcommand{\Mf}{M_{\soft}}
+\newcommand{\mpv}{m_{\hard}}
+\newcommand{\mfv}{m_{\soft}}
+\newcommand{\hb}{h_{\mathrm{bin}}}
+\newcommand{\arx}[1]{\href{https://arxiv.org/abs/#1}{arXiv:#1}}
+\newcommand{\doi}[1]{\href{https://doi.org/#1}{doi:\nolinkurl{#1}}}
+\title{\vspace{-2.2em}\color{ink}\bfseries\LARGE
+Information Bounds for Parallel Permutation\\[3pt] Sampling with Bounded Rewrites}
+\author{Peiwei Wu \qquad Qian Peng\thanks{Corresponding author. \href{mailto:qianpeng@student.unimelb.edu.au}{qianpeng@student.unimelb.edu.au}.}}
+\date{December 26, 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+For parallel samplers with independent draws conditional on the past and a shared seed,
+one rewrite per round changes the leading information cost of a uniform permutation at
+depth $\Theta(\sqrt n)$. At $r\sim\sqrt n$, the minimum mutual information between the output
+and a shared seed is asymptotic to $\tfrac14\log_2(n!)$, whereas the minimum seed entropy
+is asymptotic to $\tfrac12\log_2(n!)$. We determine the leading information cost for
+arbitrary conditionally independent batches with predictable destinations, full access
+to previous writes, and a per-round rewrite cap. At fixed depth $r$ and cap $e/n\to c$,
+the corresponding fractions are $[1-\binom r2c]_+$ and $[1-(r-1)c]_+$.
+Allowing any fixed positive failure probability changes the governing constraint
+from repair of every possible collision to accumulation of typical losses. We give
+sharp rates for uniformity conditional on success and a converse for disjoint
+all-different constraints with a pooled budget. At four positions, two rounds and one rewrite, mutual information, seed entropy
+and log support have three distinct minima. In a separate test on LLaDA-8B-Instruct,
+the primary statistic ruled out four product components on none of 24 permutation
+prompts and none of 24 sum prompts.
+\end{abstract}
+
+\section{Why a rewrite changes the cost}\label{sec:intro}
+A masked decoder must place ten distinct labels in ten slots. If it fills several
+slots independently, it risks duplicating a label. With irrevocable writes and a
+guarantee of validity, the simultaneously sampled slots must have disjoint supports.
+Now allow a single old slot to be rewritten in the next round. Even without a shared seed, the decoder can use
+that slot to draw a digit from \emph{all ten} labels. Even if the digit duplicates
+a previous label, the decoder can use its value to order the remaining labels before
+replacing it. In two rounds this increases the largest possible support from $36$ to
+$360$. A second rewrite raises it to $3{,}600$ (Section~\ref{sec:finite}).
+
+The digit illustrates two issues. A lower bound that counts only surviving writes
+can miss information. An upper bound that counts all random choices can credit
+histories that merge into the same word. We therefore describe complete transcripts
+in the converse and control collisions of terminal words in the constructions.
+A further distinction appears for a static seed. An exceptionally unlikely branch
+can force the seed to have high entropy even if almost no information about it
+reaches the output.
+
+\paragraph{Prior work.}
+Huang~\cite{huang} studies parallel permutation sampling with irrevocable writes
+and arbitrary product kernels. His recurrence (3.1) gives the maximum support of
+an exact private sampler, attained with equal masses. His Theorem 3.1 bounds
+static and adaptive shared randomness costs within an additive constant and gives
+exact costs in particular at two rounds. His Theorem 5.1 determines the leading
+entropy and support costs at sublinear depth under fixed total variation error.
+A law that is uniform on permutations with probability $v$ and otherwise invalid
+has total variation distance $1-v$ from uniform. Thus the zero-rewrite seed rates
+here already follow from those lower bounds and a grouped sampler with independent
+failure. Our question is how much a \emph{positive} budget buys when the entire
+history, including discarded symbols, is visible.
+
+For masked discrete diffusion, Wen et al.~\cite{wen} study forward divergence
+under adaptive exact conditional marginals. In the permutation example, sampling
+$g$ of $a$ remaining positions succeeds in that batch with probability
+$(a)_g/a^g$, where $(a)_g=a!/(a-g)!$. Wu~\cite[Appendix O, Proposition 22]{wu}
+analyzes permutation schedules and the effect of mixing, and also discusses
+remasking. Li, Jin and Wei~\cite{li} separate randomized schedules from
+deterministic adaptive ones. Our information cost averages the divergence
+\emph{from each component to its mixture}. This direction matters even if the
+mixture equals the target. Other revision models allow additional working
+positions~\cite{jiang} or analyze specific denoisers~\cite{dmitriev}. We count
+rewrites on the output positions themselves and allow arbitrary predictable kernels.
+
+In one round a fixed seed induces a product distribution. Minimizing mutual
+information then gives a multivariate Wyner-type objective~\cite{wyner}, and
+minimizing seed entropy gives the common entropy of exact synthesis~\cite{kumar}.
+Separations in common information are classical, including strict gaps for binary
+sources under repeated sampling~\cite{yu}. Here the source is a single permutation
+of growing size. The different coefficients arise from the same per-round constraint.
+
+\section{Model and main results}\label{sec:results}
+A word has $D=bn$ destinations partitioned into $b$ blocks of size $n$. Each
+block has its own alphabet of $n$ labels. Initially every slot is blank. A static
+random variable $Z$ selects a plan. In each of $r$ rounds the plan uses the
+entire preceding transcript of destinations and values to specify the next
+destinations and their probability laws. Conditional on the seed and past, the
+new symbols are independent. Each chosen slot receives one symbol. A round may
+write any number of blanks and at most $e$ occupied slots. An overwrite counts
+even if the value stays the same. Masking an old slot leaves it occupied for this
+accounting. All slots must be filled at termination, and the last write wins.
+
+Computation on previous proposals is unrestricted. Any additional shared coins
+belong to $Z$. There are no auxiliary destinations, unreported restarts or
+choices of winners after seeing a batch. This last restriction distinguishes the
+model from a decoder selecting positions by the confidence of current samples.
+Empty rounds are allowed. We take $1\le r\le n$ and $0\le e\le D$ integral.
+
+Write $Q$ for the raw law of the final word $X$, $V$ for validity and
+$v=Q(V)>0$. Use $R$ for the experiment conditioned on $V$, including the
+posterior on $Z$, and write $H(R)=H_R(X)$. All information is in bits,
+$\ln$ is natural, and $[a]_+=\max(a,0)$. Set
+\[
+ N=\log_2(n!),\qquad N_b=bN,\qquad
+ \chi=\sum_{x\in V}Q(x)^2,\qquad H_2(R)=\log_2(v^2/\chi).
+\]
+Validity requires a permutation in each block and may impose further restrictions.
+The cap is shared by all blocks. The number $b$ can grow with $n$.
+For a prescribed output requirement, define the separate infima
+\[
+ C=\inf I_Q(X;Z),\qquad G=\inf H_Q(Z),\qquad J=\log_2 K_{\min},
+\]
+where $G$ uses discrete seeds and $K_{\min}$ is the least number of distinct
+plans. At $v<1$ we leave the invalid law free. In the single-permutation
+problem $b=1$, $V=S_n$ and $U_n$ denotes uniform measure on $S_n$.
+
+\subsection{The two rates}
+Write $\Mp$ for perfect validity and $\Mf$ for a fixed failure allowance,
+meaning $v=1$ and fixed $0<v<1$, respectively. The rates describe how much
+output entropy can remain after the seed is given.
+
+\paragraph{Fixed depth.}
+Let $c_n=e/D\to c$. Then $\Mp=\min\{1,\binom r2 c\}$.
+For $\Mf$, use the loss function
+\[
+ L(y,a)=y-a(1-\exp(-y/a)),\qquad 0\le y\le a,\qquad L(0,0)=0.
+\]
+Choose $r-1$ nonnegative increments $y_t$ of total at most one.
+Starting at $x_0=d_0=0$, put
+\begin{equation}\label{eq:rec}
+\begin{aligned}
+ x_t&=\max\{y_t,x_{t-1}+[y_t-c]_+\}, & z_t&=[d_{t-1}-c]_+,\\
+ a_t&=1-x_t+z_t+y_t, & d_t&=z_t+L(y_t,a_t).
+\end{aligned}
+\end{equation}
+Define $\Mf$ as the largest total $\sum_{t<r}y_t$ with $d_{r-1}\le c$.
+The state tracks occupancy $x_t$ and redundant copies $d_t$ as fractions of
+all positions. The term $L$ counts the limiting waste from independent draws.
+The maximum exists by continuity and compactness. At one round both rates vanish.
+At two rounds $\Mf$ is the largest $y\in[0,1]$ with $y-1+\exp(-y)\le c$.
+It grows like $\sqrt{2c}$ at zero, while $\Mp=c$.
+
+\begin{theorem}[Information and number of plans]\label{thm:main}
+Let $n\to\infty$ and let $v$ be fixed. At fixed depth use the rates above.
+At growing depth use \eqref{eq:B} below. With $M=\Mp$ or $\Mf$ according to $v$,
+every sampler in the model satisfies $H_R(X\mid Z)\le MN_b+o(N_b)$ and
+\begin{equation*}
+ \min\{I_Q(X;Z)/v,\ \log_2 K\}
+ \ \ge\ [H(R)-MN_b-o(N_b)]_+
+ \ \ge\ [H_2(R)-MN_b-o(N_b)]_+ .
+ \tag{A}\label{eq:A}
+\end{equation*}
+Here $K$ counts its plans, with an infinite count allowed. For $r\to\infty$,
+$\ln r/\ln n\to\beta$ and $er^2/D\to\kappa\in[0,\infty]$, the rates are
+\begin{equation*}
+ M=\beta+(1-\beta)m,\qquad
+ \mpv=\min\{1,\kappa/2\},\qquad
+ \mfv=1-[1-\sqrt{\kappa/2}]_+^2 .
+ \tag{B}\label{eq:B}
+\end{equation*}
+Both $\mpv$ and $\mfv$ equal one at $\kappa=\infty$. For a single permutation and each $h\in[0,1]$
+there are samplers with success exactly $v$ for which
+\begin{equation}\label{eq:envelope}
+ H_2(R)/N,\ H(R)/N\longrightarrow h,\qquad
+ I_Q(X;Z)/N\longrightarrow v[h-M]_+.
+\end{equation}
+At $h=1$ one can require $R_X=U_n$ exactly at every size $n\ge2$.
+\end{theorem}
+
+The lower bound allows arbitrary neural or non-neural row laws in the stated
+model. The matching sequence optimizes over output laws of the given diversity.
+It says nothing about the ease of sampling a particular nonuniform law of that
+entropy. The conditional entropy bound with $\Mf$ only requires $v$ bounded
+away from zero. The perfect bound uses validity on \emph{every} supported branch.
+
+\paragraph{Examples and limits.}
+Rows of a Latin square give $b=n$ blocks. Columns impose extra constraints.
+After $i$ rows the next row is a perfect matching in an $(n-i)$-regular
+bipartite graph. Applying the van der Waerden permanent bound~\cite{egorychev}
+to the normalized incidence matrix gives at least $n!((n-i)/n)^n$ choices.
+Their product is $(n!)^{2n}/n^{n^2}$, so the log count differs from $N_b$
+by only $O(n^2)$. Thus \eqref{eq:A} has a leading term for the uniform law
+whenever $M<1$. Perfect matchings encoded by right endpoints and colorings of
+graphs partitioned into $n$-cliques with $n$ colors also qualify. The premise
+on blocks is essential. For example, one can sample a consistent binary linear
+system uniformly by drawing all free variables independently, then writing all
+pivots deterministically.
+
+\subsection{What an exact seed must supply}
+For $R_X=U_n$, Theorem~\ref{thm:main} determines $C/N$. Table~\ref{tab:costs}
+compares it with the static costs proved in Section~\ref{sec:seed}.
+\begin{table}[ht]
+\centering
+\caption{Limits for an exactly uniform valid word. Each column is minimized separately.}
+\label{tab:costs}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+Requirement & $C/N$ & $G/N$ & $J/N$\\
+\midrule
+Perfect, fixed $r$ & $1-\Mp$ & $[1-(r-1)c]_+$ & $[1-(r-1)c]_+$\\
+Perfect, growing $r$, $er=o(n)$ & $1-\Mp$ & $1-\beta$ & $1-\beta$\\
+Fixed $0<v<1$, either regime & $v(1-\Mf)$ & $v(1-\Mf)$ & $1-\Mf$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+For fixed $e=E\ge1$ and $r\sim a n^\beta$ with $a>0$ and $0<\beta<1$,
+both private rates equal $\beta$ below exponent $1/2$ and one above it.
+At $1/2$ they equal $(1+m)/2$ with $\kappa=Ea^2$. For $E=a=1$
+this gives $\Mp=3/4$ and $\Mf=1/4+1/\sqrt2$. Even above the transition
+a perfect sampler needs seed entropy $(1-\beta+o(1))N$ although its minimum
+output information is $o(N)$. With $E=0$ both private rates stay at $\beta$.
+
+We first prove the converse, then give separate constructions at fixed and growing
+depth. Section~\ref{sec:mix} converts their private entropy to the entire envelope.
+The last sections treat static seeds, exact small cases, and a finite diagnostic
+for a masked diffusion model.
+
+\section{Counting proposals under a validity constraint}\label{sec:lower}
+A useful draw is one whose value needs many bits to describe. Such draws have
+small atoms, which exposes them to collisions. We make this tradeoff precise
+without assuming that any two blocks have independent histories.
+
+\subsection{Exposure and coding}
+Count distinct symbols as distinct pairs (block, label). Redundancy is the
+number of occupied slots minus the number of distinct pairs present. Withdraw
+all the old entries scheduled for replacement before exposing any new value.
+A withdrawal can reduce redundancy by at most one. New writes cannot reduce it.
+
+For thresholds $\tau,\eta\in(0,1)$ with $\alpha=\tau/\eta<1$, call an outcome
+light if its row probability is at most $\tau$. A light outcome is
+\emph{diffuse} when the row's total light mass is at least $\eta$, and
+exceptional otherwise. Reveal the flags and all nondiffuse values. Write
+$\calF_{t-1}$ for the past including the seed, $\calG_t$ for this intermediate
+exposure, and $\calF_t$ for the completed round. Conditional on $\calG_t$,
+the $m_t=Dy_t$ diffuse draws are still independent and have atom bound
+$\alpha$. This follows by conditioning each row separately. We have yet to
+condition on success.
+
+There are at most $T_*=D+(r-1)e$ writes. The expected number of exceptional
+outcomes is at most $\eta T_*$. In the nontrivial regimes below $T_*=O(D)$
+and $\eta=o(1)$, so their count is $o(D)$ in probability. All events of
+probability $o(1)$ retain that property under $R$, since
+$\Pr(E\mid V)\le\Pr(E)/v$. This argument uses the overall success probability,
+even for seeds that rarely succeed.
+
+Given the seed, encode a transcript of $T$ writes with $d$ diffuse and $j$
+exceptional outcomes. Specify the flags, rank each heavy atom among at most
+$1/\tau$ choices, and transmit a literal within-block label for the other draws.
+The length in bits is at most
+\begin{equation}\label{eq:code}
+ (T-d-j)\lceil\log_2(1/\tau)\rceil
+ +(d+j)\lceil\log_2 n\rceil+O(T).
+\end{equation}
+The decoded prefix determines the schedule and the rank lists, including when
+a symbol has since been overwritten. No block address needs to be transmitted.
+On a high probability set pad this description to its deterministic bound.
+On its complement use a leading escape bit and the index of the valid word in
+$(S_n)^b$. Hence the conditional entropy is bounded by the good length plus
+$o(N_b)$, using an extra bit to distinguish the codes. One may first use any
+fixed positive slack in bounds in probability and then let it tend to zero.
+
+For fixed $r$ take $\tau=(\ln n)^{-8}$ and $\eta=\sqrt\tau$. Heavy outcomes
+cost $O(\log\log n)$ bits each. For growing depth it suffices to treat $\beta<1$
+and $\kappa<\infty$, since otherwise $M=1$. Take
+\[
+ \tau=1/(r\ln^5 n),\qquad \eta=1/\ln n,\qquad \alpha=1/(r\ln^4 n).
+\]
+Then $T_*=D+O(D/r)$ and heavy outcomes cost $\log_2 r+O(\log\log n)$
+bits. Thus if $d/D\le m+o(1)$ in conditional probability, \eqref{eq:code}
+gives the rate $\beta+(1-\beta)m$ since $N_b\sim D\log_2 n$.
+At fixed depth the analogous rate is $m$ itself. A rate of one always follows
+directly by counting valid words.
+
+\subsection{Perfect validity}
+Almost every seed yields a plan that succeeds on all reachable paths. Fix
+any such seed and intermediate exposure. In a given block, each diffuse support
+contains at least $1/\alpha$ labels. A set of at most
+$k=\lceil3n\alpha\ln n\rceil$ labels hits all those supports. Indeed, $k$
+uniform draws miss a given support with probability at most $n^{-3}$ and
+there are at most $n$ rows in the block. Choose the hitting set separately in
+each block. The conditional product support allows all the indicated hits
+simultaneously. The resulting redundancy is at least $m_t-bk$ and must be
+repairable in the remaining rounds. Consequently, at every exposure,
+\[
+ m_t\le (r-t)e+bk,\qquad
+ \sum_t m_t\le \binom r2 e+rbk.
+\]
+The error divided by $D$ tends to zero under both threshold choices. The
+alternative bad outcomes can differ from node to node. Only the number of rows
+at the node matters. Applying \eqref{eq:code} proves the perfect entropy bound.
+
+\subsection{Typical losses}
+For a fixed probability of failure the bad choices just used may be harmless.
+Instead consider the loss $L_t$ equal to $m_t$ minus the number of distinct
+previously unused pairs hit in the diffuse part of batch $t$. At $\calG_t$ let
+$A_t$ be the number of unused pairs. There are at least $m_t$ because their
+slots are still available. Set $\mu_t=\E(L_t\mid\calG_t)$.
+
+\begin{lemma}[One batch]\label{lem:loss}
+For arbitrary rows and histories,
+\begin{equation*}
+ \Var(L_t\mid\calG_t)\le 2\mu_t,\qquad
+ \mu_t\ge D L(y_t,A_t/D)-\frac{m_t\alpha}{1-\alpha}.
+ \tag{C}\label{eq:C}
+\end{equation*}
+\end{lemma}
+\begin{proof}
+Delete a diffuse draw and use the loss without it to predict the full loss
+given the other rows. By variance tensorization for independent variables,
+the variance is at most the expected sum of squared deletion differences.
+Indeed, the martingale of successive conditional means has squared increments
+bounded in expectation by the corresponding mean conditional variances given
+all other variables, by Jensen's inequality. Each such variance is bounded by
+the prediction error in mean square. Hits on an already present pair contribute
+their multiplicity to both loss and the sum of squares. A newly hit pair of
+multiplicity one contributes zero, and for multiplicity $k\ge2$ its contributions
+are $k-1$ and $k\le 2(k-1)$.
+
+Write $m=m_t$, $A=A_t$, and $p_{ij}$ for the conditional row probabilities.
+For $A>0$ the count $U$ of pairs still unused satisfies
+\begin{equation}\label{eq:unused}
+ \E(U\mid\calG_t)=\sum_{j\ {\rm unused}}\prod_i(1-p_{ij})
+ \ \ge\ \sum_{j\ {\rm unused}}\exp\left(-\frac{\sum_i p_{ij}}{1-\alpha}\right)
+ \ \ge\ A\exp\left(-\frac{m}{A(1-\alpha)}\right).
+\end{equation}
+Here we used $\ln(1-p)\ge-p/(1-\alpha)$, convexity and the fact that the
+total probability placed on unused pairs by the $m$ rows is at most $m$.
+Replacing the last expression by $A\exp(-m/A)$ costs at most
+$m\alpha/(1-\alpha)$. Adding $m-A$ gives the second bound. If $A=0$
+then $m=0$ and both bounds are immediate.
+\end{proof}
+
+\paragraph{Fixed depth.}
+Let $f,d$ be the occupied fraction and redundancy divided by $D$ before
+a round, and $f',d'$ the corresponding quantities after it. Put $y=y_t$,
+$z=[d-c_n]_+$. At most $e$ old slots are used, so
+\[
+ f'\ge\max\{y,f+[y-c_n]_+\},\qquad A_t/D\ge 1-f'+y+z.
+\]
+Indeed the entries fixed at the intermediate exposure occupy $D(f'-y)$ slots
+and include at least $Dz$ surplus copies. The unused count after the round,
+divided by $D$, is $1-f'+d'$. Its conditional variance is at most $2D$
+before division by $D$, by \eqref{eq:C}. Thus fluctuations of the normalized
+count are $o(1)$ simultaneously over the fixed number of rounds. As
+$A\exp(-m/A)$ increases with $A$, inserting the \emph{lower} bound for $A_t$
+in \eqref{eq:unused} yields, with probability tending to one,
+\begin{equation}\label{eq:fixedlow}
+ d'\ge z+L(y,1-f'+y+z)-o(1).
+\end{equation}
+
+For $u=y/(1-f'+y+z)$ the derivatives of the displayed update in $f',z,y$
+are $1-(1+u)\exp(-u)$, $(1+u)\exp(-u)$ and $u\exp(-u)$, respectively.
+All are nonnegative, and the second is at most one. Continuity covers the
+zero pool. Thus the smallest permitted occupancy gives a lower trajectory for
+redundancy, with only additive errors. On success the last redundancy is zero.
+Since $L(y,a)>0$ for $y>0$ and bounded $a\ge y$, \eqref{eq:fixedlow} forces
+$y_r=o(1)$ and penultimate redundancy at most $c_n+o(1)$.
+Shorten the first increment crossing total one, if any, and set subsequent
+increments to zero. This only reduces the trajectory. Any subsequential limit
+of the clipped increments now satisfies \eqref{eq:rec} with $d_{r-1}\le c$.
+If $\Mf<1$, even reaching one is therefore excluded with high probability.
+If $\Mf=1$ the entropy bound is automatic. This proves the fixed-depth converse.
+
+\subsection{Accumulating losses when the depth grows}\label{sec:mart}
+The noise in a single batch need not be small compared with a budget of one
+rewrite. We compare the total loss with its conditional means, allowing the
+latter to depend on the path. Let $B=D/r\to\infty$, $U_t=\sum_{i\le t}\mu_i$
+and
+\[
+ W_t=\sum_{i\le t}\frac{\mu_i-L_i}{B+U_i}.
+\]
+The weight at $i$ is known at $\calG_i$.
+By conditioning first there, $W_t$ is a martingale for $\calF_t$ under the
+raw law. Orthogonality and \eqref{eq:C} give
+\[
+ \E W_r^2\le2\E\sum_{t=1}^r\frac{\mu_t}{(B+U_t)^2}
+ \le2\int_0^\infty\frac{dx}{(B+x)^2}=\frac2B.
+\]
+The maximum of $|W_t|$ exceeds $\lambda=B^{-1/4}$ with probability at most
+$2/(B\lambda^2)$. Otherwise summation by parts gives
+\[
+ \left|U_r-\sum_t L_t\right|
+ =\left|(B+U_r)W_r-\sum_{t<r}(U_{t+1}-U_t)W_t\right|
+ \le2\lambda(B+U_r).
+\]
+On success, each loss must be absorbed by a withdrawal, so $\sum_t L_t\le
+(r-1)e=O(B)$. Moving $2\lambda U_r$ to the left proves
+$U_r\le(r-1)e+o(B)$ with conditional probability tending to one.
+Only the exceptional probability has been divided by $v$.
+
+Put $S_t=\sum_{i\le t}y_i$, $S_0=0$. At entry to batch $t$ at least
+$DS_{t-1}-(t-1)e$ slots are occupied and on success at most $(r-t+1)e$
+are redundant. Withdrawal removes at most $e$ distinct pairs. We now need an
+\emph{upper} bound on the pool, since $L$ decreases with it. We obtain
+\[
+ m_t\le A_t\le D(1-S_{t-1})+(r+1)e,\qquad
+ \sum_t L(y_t,A_t/D)\le (r-1)e/D+o(1/r),
+\]
+where the second inequality follows from \eqref{eq:C} and $\alpha T_*=o(B)$.
+For $0\le y\le a\le1$, integrating the second derivative of
+$u-1+\exp(-u)$ on $[0,1]$ gives $L(y,a)\ge y^2/(2\mathrm e a)$ for $a>0$.
+Hence $\max_t y_t=O(r^{-1/2})$ on these paths.
+
+Fix $s<1$ and, whenever $s$ is reached, stop at that total by splitting the last
+increment. Write $z_t$ for the retained increments. Until the cut,
+$1-S_{t-1}\ge1-s$. By monotonicity and uniform Taylor expansion at the
+upper pool bound, each loss is at least
+$(1-o(1))z_t^2/(2(1-S_{t-1}))$. The Riemann sum and Cauchy--Schwarz give
+\[
+ 2(1-\sqrt{1-s})+o(1)
+ =\sum_{\rm cut}\frac{z_t}{\sqrt{1-S_{t-1}}}
+ \le(1+o(1))\sqrt{2r\sum_t L(y_t,A_t/D)}
+ \le\sqrt{2\kappa}+o(1).
+\]
+This excludes every $s\in(\mfv,1)$ with high conditional probability.
+At saturation $S_r\le T_*/D=1+o(1)$. The coding bound gives \eqref{eq:B}.
+
+Finally, validity is a function of $X$, whence $I_Q(X;Z)\ge v I_R(X;Z)$
+by the chain rule applied to the validity indicator. After identical plans
+are merged, $I_R(X;Z)\le\log_2 K$. Subtract the conditional entropy bound
+from $H(R)$ and use $H(R)\ge H_2(R)$ to obtain \eqref{eq:A}.
+
+\section{Attainment at fixed depth}\label{sec:fixed}
+For the rest of the constructions $b=1$ and the only constraint is a permutation.
+We first produce a sampler with success tending to one, a prescribed amount of
+private entropy, and negligible output information about its seed. In the perfect
+case even exceptionally bad paths must be repaired. In the fixed-failure case
+we may let those paths fail and set the exact success probability later.
+
+\subsection{Scheduling independent proposals}
+Fix $r\ge2$ and $c>0$. In the fixed-failure case take feasible increments in
+\eqref{eq:rec} and shrink all by a common factor $\lambda<1$. The occupied
+fraction and redundancy are then at most $\lambda$ times the original values.
+For occupancy this follows directly from the maximum. For redundancy, first
+increase the new inherited surplus to $\lambda z_t$ by monotonicity of the
+combined update. The new pool is then at least $\lambda a_t$ because the
+new blank fraction is at least $\lambda(1-x_t)$. Use homogeneity of $L$ and
+its decrease in the second variable. The terminal inequality now has strict
+slack. Scaling an optimizer in this way covers every interior total.
+
+Take $m_t=\lfloor ny_t\rfloor$ for the chosen increments, $t<r$. With $f$
+occupied slots withdraw $b_t=\min(e,f)$, taking surplus copies first, then
+other slots if necessary. Break all ties in a fixed order. Schedule these
+slots and $[m_t-b_t]_+$ blanks. Among them assign $[b_t-m_t]_+$ deterministic,
+distinct unused labels, in an order specified below. The other $m_t$ slots draw
+independently and uniformly from the still unused labels. Every choice of slot
+and every row law is fixed by the preceding transcript.
+
+The new occupied count is $\max(m_t,f+[m_t-e]_+)$, which fits since the
+increase is at most $m_t$. If the previous surplus count was $q$, withdrawal
+leaves $[q-e]_+$. Thus after reserving the deterministic labels the available
+pool has size exactly $A=n-f'+[q-e]_++m_t$, where $f'$ is the new count.
+The expected number still unused is $A(1-1/A)^{m_t}$ for $A>0$. This differs
+from $A\exp(-m_t/A)$ by $O(1)$ uniformly for $m_t\le A$, by the logarithm
+series for $A\ge2$ and direct inspection for $A=1$. An empty pool needs no
+draw. Changing one draw changes the count by at most one. Concentration and
+continuity over finitely many steps therefore give \eqref{eq:rec} up to
+$o(1)$ in probability. This holds uniformly in the deterministic orderings.
+With probability tending to one the last round can replace every surplus
+copy and fill every blank by an ordering of the missing labels. Otherwise
+fill the blanks and leave a duplicate.
+
+\paragraph{Guaranteeing success.}
+For perfect validity take $y_t=(r-t)c'$ with
+$0<c'<\min\{c,1/\binom r2\}$. If the preceding surplus is within budget,
+$z_t=0$ and for $j=r-t$ we have
+\[
+ a_t\ge 1-\sum_{i<t}y_i\ge c'j(j+1)/2,\qquad
+ L(y_t,a_t)\le y_t^2/(2a_t)\le c'j/(j+1).
+\]
+Thus with probability $1-o(1)$ every surplus is at most $e$. Stop the
+stochastic schedule immediately after the first batch exceeding $e$.
+Since that batch started within budget, the new surplus is at most
+$m_t\le(r-t)e$ for all large $n$. Keep one copy of each label. Order the
+missing labels by restricting an independent uniform permutation supplied
+by the seed, then assign them to surplus slots and blanks. Carry out this
+one assignment over the remaining rounds with at most $e$ old slots per
+round. Even the worst path succeeds. The event of switching to this rule
+is determined before the seed permutation is used.
+
+\subsection{Terminal collisions after repeated writes}
+Put $S=\sum_{t<r}m_t\le n$. The challenge is that $S$ random symbols can be
+drawn on substantially fewer than $S$ distinct addresses. To use the
+information in discarded proposals, let the ordering for deterministic writes
+at every ordinary node, including normal completion, depend on the \emph{full}
+history. For the existence proof choose independent uniform permutations for
+these nodes and restrict each to the available symbols. We will fix the whole
+table once. The contingency permutation above remains a separate random seed.
+
+\begin{lemma}\label{lem:coll}
+There is a fixed table for which the ordinary valid sublaw $g$ and contingency
+sublaw $j$ (averaging the contingency seed) satisfy
+\begin{equation}\label{eq:coll}
+ \sum_x g(x)^2\le n^{-S}\exp(O_r(n)),\qquad
+ \sum_x j(x)^2\le n^{-n}\exp(O_r(n)).
+\end{equation}
+In the fixed-failure construction $j=0$.
+\end{lemma}
+\begin{proof}
+For a random table each expected squared norm equals the probability of two
+equal outputs of the indicated type in two runs sharing the table and otherwise
+independent. Expose the first run, including only the table entries it visited.
+Unvisited entries keep their original law. Until the first disagreement,
+matching a batch of $m_i$ random draws costs at most $m_i^{-m_i}$ in
+probability since its pool has at least $m_i$ labels. Use unit factors at zero.
+
+Suppose the first disagreement occurs at batch $t$, with $f$ slots occupied
+at its start. At most $f-b_t+[b_t-m_t]_+\le f$ terminal slots can be supplied
+by untouched old entries or common deterministic writes of this batch. For
+each position guess whether it is supplied this way, by a random write at the
+split, by a later deterministic or random write at a specified time, or by the
+single contingency assignment. There are at most $(2r+2)^n$ guesses. At least
+$n-f$ positions must be charged to the split or later. A nonexistent write or
+subsequent replacement of a specified last write rules out that guess.
+
+If $\ell$ specified split draws must match the first output, the probability
+of those hits \emph{and} disagreement is at most $\ell^{-\ell}$. Sum over
+actual disagreeing vectors, using the following uniform continuation bounds
+inside the sum. Once the transcripts differ, later table entries in the second
+run are fresh even if the current canvases coincide. For $k$ specified hits
+in a random deterministic ordering of $a$ available labels the probability
+is at most $1/(a)_k\le1/k!$. Given the whole ordering, $\ell$ required hits
+in random rows cost at most $\ell^{-\ell}$. For a contingency, count its
+entire assignment as one injection with an independent key. These tests take
+place as the writes occur, without conditioning on future survival of a slot.
+
+Let $P=\sum_{i<t}m_i$ and let $K'$ be the number of charged positions.
+Then $P\ge f$ and $n\le P+K'\le2n$. Grouping prefix and hit factors into
+$O(r)$ counts $b_i$ of total $B'=P+K'$ gives
+\[
+ \prod_i\frac1{b_i!}\le
+ \exp\{-B'\ln n+O_r(n)\}
+\]
+by $\ln k!\ge k\ln k-k$ and convexity. This also bounds the product with
+some factorials replaced by powers. Summing over guesses and split times
+preserves the bound $n^{-n}\exp(O_r(n))$.
+
+If both runs are ordinary and never split, their agreement costs
+$n^{-S}\exp(O_r(n))$ by the same calculation. If they agree through a switch
+at occupancy $f$, the common prefix accounts for at least $f$ draws and the
+independent completions must agree on at least $n-f$ labels. This again gives
+$n^{-n}\exp(O_r(n))$. Averaging the sum of the two normalized squared norms
+fixes a table satisfying both bounds up to a constant.
+\end{proof}
+
+For $S/n\to s$, the ordinary mass tends to one and its support has size
+at most $n^S$. Equation~\eqref{eq:coll} and
+$\|g+j\|_2^2\le2\|g\|_2^2+2\|j\|_2^2$ imply collision entropy at least
+$sN-o(N)$ on success. The support bound and the vanishing probability of a
+switch give the matching Shannon upper bound. Conditional on the seed, ordinary
+entropy is unchanged. If the switch probability is $\rho$, revealing its
+indicator bounds information about the key by $\hb(\rho)+\rho N=o(N)$,
+where $\hb$ denotes binary entropy. Its \emph{seed entropy} is still $N$.
+These arguments achieve any $s\le M$ by taking boundary limits diagonally.
+At $r=1$, $c=0$ or $s=0$ a deterministic permutation gives the required
+zero rate.
+
+\section{Attainment at growing depth}\label{sec:growing}
+When $\ln r$ is of order $\ln n$, the factor $(2r+2)^n$ in the collision
+proof would cost a leading term. Here we can afford a new address for every
+random proposal. We repair surplus copies concurrently and allow a short
+backlog. Requiring each individual batch to have at most one repeat would
+be too restrictive at the one-rewrite transition.
+
+\subsection{The repair queue}
+Suppose $\beta<1$ and $\kappa>0$. For infinite $\kappa$ reduce the budget
+in the construction to $\min(e,\lceil3n/r^2\rceil)$ and denote it again
+by $e$. In either case $e\ge1$ eventually, $er=o(n)$ and
+$\liminf er^2/n\ge\min(\kappa,3)$. Choose $0<u<m$ for the relevant $m$
+in \eqref{eq:B}. Reserve $H=\lceil\ln^2(r+1)\rceil+2$ repair rounds,
+$p=\lfloor r/\ln(r+1)\rfloor$ rounds for the untouched suffix and a final
+round. This leaves $R_0=r-H-p-1\sim r$ initial rounds.
+
+Use $m_t=\lfloor ny_t\rfloor$ fresh slots in fixed order for $1\le t\le R_0$.
+The schedules, each of total $u$ before rounding, are
+\begin{equation}\label{eq:sched}
+\begin{aligned}
+ \text{perfect validity}\quad
+ &y_t=\frac{2uj}{R_0(R_0+1)}, &&j=R_0-t+1,\\
+ \text{fixed failure allowance}\quad
+ &y_t=\left(1-\frac{w(t-1)}{R_0}\right)^2
+       -\left(1-\frac{wt}{R_0}\right)^2, &&w=1-\sqrt{1-u}.
+\end{aligned}
+\end{equation}
+At surplus $q_{t-1}$, reserve distinct missing labels to repair
+$\min(q_{t-1},e)$ old surplus slots, using deterministic ties. The fresh
+slots independently draw uniform labels from the remaining unused pool
+of size $A_t=n-\sum_{i<t}m_i+[q_{t-1}-e]_+\ge(1-u)n$. If $D_t$ counts
+within-batch repeats, then
+\[
+ q_0=0,\qquad q_t=[q_{t-1}-e]_++D_t.
+\]
+For analysis reveal the fresh draws in order. The $i$th has conditional repeat
+probability at most $(i-1)/A_t$. Multiplying the conditional moment bounds
+gives, for $\theta>0$,
+\[
+ \E\left[\exp(\theta D_t)\mid\calF_{t-1}\right]
+ \le\exp\left((\exp\theta-1)\frac{m_t(m_t-1)}{2A_t}\right).
+\]
+For the perfect schedule $A_t/n\ge uj(j+1)/(R_0(R_0+1))$, so the fraction
+in the exponent is at most $2un/(R_0(R_0+1))$, and $m_t\le je$ eventually.
+For the other schedule, writing $a=1-w(t-1)/R_0$ gives $A_t\ge na^2$
+and $y_t\le2aw/R_0$. The fraction is then at most $2w^2n/R_0^2$.
+By the strict choice of $u$, both bounds are at most $(1-\delta)e$ for
+some fixed $\delta>0$ and all sufficiently large $n$.
+
+Choose $\theta>0$ small enough that $(\exp\theta-1)(1-\delta)<\theta$.
+In the process run without stopping, the conditional exponential moment of
+$D_t-e$ is at most one. Iterating over each fixed interval and using
+$q_t=e+\max_{1\le a\le t}\sum_{i=a}^t(D_i-e)$ yields
+\[
+ \Pr\{\max_{t\le R_0}q_t>eH\}
+ \le R_0^2\exp(-\theta e(H-1))=o(1).
+\]
+The actual schedule switches at the first such overflow. Under the failure
+allowance, preserve a duplicate and fill the blanks. For perfect validity,
+$q_t\le e(H-1)+je=e(H+R_0-t)$ at that time. Thus the remaining rounds
+suffice for a single assignment ordered by an independent paid permutation
+as in Section~\ref{sec:fixed}. This proves feasibility even when $e=1$.
+Without an overflow the reserve of $H$ rounds clears every duplicate.
+
+\subsection{The untouched suffix and atom bound}
+Let $S=\sum m_t=un+o(n)$ and $\ell=n-S$. Split the remaining slots and
+unused labels deterministically into corresponding groups of size $p$ and a
+possible smaller group. In each group draw one label per round uniformly
+without replacement, independently across groups. Conditional on the prefix
+this gives
+\[
+ F=(p!)^{\lfloor\ell/p\rfloor}(\ell\bmod p)!,\qquad
+ \log_2 F=(1-u)\beta N+o(N)
+\]
+equiprobable suffixes by Stirling's formula. We still have one round available.
+
+\begin{lemma}[Fresh addresses]\label{lem:atom}
+For each permutation $x$, the ordinary valid sublaw satisfies
+\begin{equation*}
+ g(x)\le 2^{-[u+(1-u)\beta]N+o(N)} .
+ \tag{D}\label{eq:D}
+\end{equation*}
+For perfect sampling, the overflow sublaw, averaged over its key, has every
+atom at most $2^{-N+o(N)}$.
+\end{lemma}
+\begin{proof}
+The original vector at the first $S$ positions differs from the corresponding
+prefix of $x$ in at most $er$ places. There are at most $2^n n^{er}=2^{o(N)}$
+such vectors. Each reconstructs its entire history because repairs and addresses
+are deterministic. It has probability at most $[(1-u)n]^{-S}$ and the required
+suffix has conditional probability at most $1/F$. This proves \eqref{eq:D}.
+
+For overflow after $S'$ fresh draws and surplus $q_t$, there are
+$n-S'+q_t$ missing labels. The completion has conditional probability at
+most $1/(n-S')!$ after averaging the key. Apply the same prefix count with
+$S'$ in place of $S$. Uniformly for $S'\le un$, Stirling's formula gives
+$[(1-u)n]^{-S'}/(n-S')!\le 2^{-N+O_u(n)}$. Summing over at most $r$
+possible times preserves the bound.
+\end{proof}
+
+There are at most $n^S F$ ordinary words. Together with \eqref{eq:D} and the
+vanishing overflow probability, this gives both entropy rates
+$s=u+(1-u)\beta$. The key again conveys $o(N)$ bits about the output.
+First take $n$ large with fixed $u$, then let $u$ approach $m$ diagonally,
+so all estimates depending on $1-u$ and $\delta$ remain valid.
+
+For any $s\le\beta$ use only the independent groups with size
+$\min(r,\max(1,\lfloor n^s/\ln(n+1)\rfloor))$ and a possible remainder.
+The ratio of the logarithms of the full group size and $n$ tends to $s$. This produces the stated entropy rates without a seed.
+It also covers $\beta=1$ and $\kappa=0$.
+
+\section{From private randomness to arbitrary diversity}\label{sec:mix}
+We finish the proof of Theorem~\ref{thm:main}. Choose the construction of rate
+$s=\min(h,M)$. Its valid sublaw $g_0$ has mass $v_n\to1$, equal to one in
+the perfect case. Its collision mass is at most $2^{-sN+o(N)}$, and its
+ordinary conditional entropy given the key is $sN+o(N)$.
+
+For $h<1$, choose $L_*=\lceil2^{(h-s)N}\rceil$ independent uniform alphabet
+permutations at design time. Use a uniform seed index to run the corresponding
+relabeling of the base plan. The expected valid collision mass of the mixture is
+\[
+ L_*^{-1}\sum_x g_0(x)^2+(1-L_*^{-1})\,v_n^2/n!.
+\]
+Indeed equal indices give the first contribution and distinct indices give the
+second by transitivity. Fix a list attaining at most this expectation. Dividing
+by $v_n^2$ yields collision entropy at least $hN-o(N)$. The conditional
+Shannon entropy is at most $sN+\log_2 L_*+o(N)$, and the raw information
+is at most $\log_2 L_*+o(N)$ by the chain rule and the key bound.
+
+At $h=1$ use the full group uniformly. The valid law is then exactly uniform.
+The raw entropy is at most $n\log_2 n=N+O(n)$ and, given the list index and
+key, conditioning further on the ordinary event gives a lower bound
+$sN-o(N)$ on the raw conditional entropy after weighting by its probability.
+Thus information is at most $(1-s)N+o(N)$ even with this large index.
+
+For fixed $v<1$ run the base mixture with probability $v/v_n$ and otherwise
+emit a fixed invalid word. This is feasible for all large $n$ and costs one
+additional seed bit at most. The conditional law on success is unchanged.
+The base information is weighted by $v/v_n$, giving the upper bound
+$v[h-M]_+N+o(N)$. Equation~\eqref{eq:A} gives the reverse inequality.
+For finitely many small sizes one may always sample the desired word by seed.
+\hfill$\square$
+
+\section{Static seeds for uniform sampling}\label{sec:seed}
+A plan that is almost uniform on typical paths can still put too much weight
+on a single exceptional word. Exact uniformity then limits the weight of the
+entire plan. We use this observation to prove the first two rows of
+Table~\ref{tab:costs}.
+
+\begin{theorem}[Perfect static costs]\label{thm:perfect}
+For $Q=U_n$ at fixed $r$ and $e/n\to c$,
+\begin{equation*}
+ \frac{G}{N},\ \frac{J}{N}\longrightarrow[1-(r-1)c]_+,\qquad
+ \frac{C}{N}\longrightarrow[1-\tbinom r2c]_+ .
+ \tag{E}\label{eq:E}
+\end{equation*}
+For $r\to\infty$, $\ln r/\ln n\to\beta<1$ and $er=o(n)$,
+\begin{equation*}
+ \frac{G}{N},\ \frac{J}{N}\longrightarrow1-\beta.
+ \tag{F}\label{eq:F}
+\end{equation*}
+At $\beta=1$ the normalized static costs tend to zero for any budget.
+\end{theorem}
+
+\begin{proof}
+The information assertion follows from Theorem~\ref{thm:main}. In a perfect
+fixed plan follow a single path. At every row with maximum atom at least
+$\tau$, realize its most likely value. In each other row, atoms of size at
+least $1/(2n)$ carry at least half the mass, hence occupy at least
+$1/(2\tau)$ labels. As in Section~\ref{sec:lower}, a common set of
+$k=\lceil6n\tau\ln n\rceil$ labels hits all these latter supports in that
+batch. Choose such a hit for each row. This construction is repeated along
+the path just chosen.
+
+Let $a_t$ count the latter rows, $w_t$ count withdrawals, and $q_t$ denote
+redundancy on this path. Then $q_t\ge q_{t-1}-w_t+a_t-k$. As $q_0=q_r=0$,
+$a=\sum_t a_t\le(r-1)e+rk$. With $T=n+\sum_t w_t$ writes the plan law $P$
+therefore satisfies
+\begin{equation*}
+ \max_x P(x)\ \ge\ (2n)^{-a}\tau^{T-a}.
+ \tag{G}\label{eq:G}
+\end{equation*}
+Uniformity forces every component of weight $\lambda$ to have
+$\lambda\max_x P(x)\le1/n!$. At fixed $r$ take $\tau=(\ln n)^{-3}$.
+Then $rk=o(n)$ and the negative log of the right side of \eqref{eq:G}
+is at most $((r-1)c+o(1))N$. For \eqref{eq:F} take
+$\tau=1/(r\ln^3 n)$. Now $a=o(n)$ and $T=n+o(n)$, so the cost is at most
+$(\beta+o(1))N$. The resulting uniform upper bound on seed weights gives
+both lower bounds via $H(Z)\ge-\log_2\max_z\Pr(Z=z)$ and the support size.
+
+For the matching fixed-depth plan put $m=\min(n,1+(r-1)e)$.
+Seed a uniform ordered tail of $n-m$ different labels and write it
+deterministically. Order the remaining $m$ labels. In round one slot $i\le m$
+draws uniformly from the first $m-i+1$ labels of this original list.
+Read its index as a digit. In order, use each digit to select and remove the
+indexed label of a shrinking list. The digit vectors are equiprobable and
+decode bijectively to permutations. The first slot is already correct.
+Rewrite slots $2,\ldots,m$ in predetermined groups of size at most $e$.
+This uses $\log_2(n!/m!)$ bits of seed entropy and the same log support.
+Stirling's formula gives \eqref{eq:E}.
+
+At growing depth, seed an ordered partition of labels into groups of size
+$r$ with a possible smaller remainder. Sample serially within each group in
+parallel. Both costs are at most
+\[
+ N-\lfloor n/r\rfloor\log_2(r!)-\log_2((n\bmod r)!).
+\]
+This is $(1-\beta)N+o(N)$, since for $a=n\bmod r$ the correction
+$a\ln(r/a)$ is $O(r)$ with value zero at $a=0$. This also proves the
+claim at $\beta=1$.
+\end{proof}
+
+The condition $er=o(n)$ in \eqref{eq:F} concerns the actual budget.
+Discarding some allowed edits in an upper construction cannot justify a lower
+bound on all plans. For example, at $r=3$ and $c=1/10$ the static rate is
+$4/5$ whereas the information rate is $7/10$.
+
+\begin{theorem}[Uniformity on success]\label{thm:thin}
+For fixed $0<v<1$, $R_X=U_n$ and unrestricted invalid law, both depth regimes
+of Theorem~\ref{thm:main} satisfy
+\begin{equation*}
+ \frac{C}{N},\ \frac{G}{N}\longrightarrow v(1-\Mf),\qquad
+ \frac{J}{N}\longrightarrow1-\Mf .
+ \tag{H}\label{eq:H}
+\end{equation*}
+\end{theorem}
+\begin{proof}
+The lower bounds follow from \eqref{eq:A} and $H(Z)\ge I_Q(X;Z)$. When
+$\Mf=0$, mix a uniform point seed with one failure plan. At growing depth
+with $\Mf=\beta$, mix the ordered partition construction with failure.
+These choices give the claimed upper bounds. Otherwise $e\ge1$ eventually.
+
+Put $M=\Mf$. The fixed-failure constructions give an unseeded valid sublaw
+$g$ of mass $1-o(1)$ with $\sum_x g(x)^2\le2^{-MN+o(N)}$. Crucially, the
+candidate permutation is known \emph{before} the last round. At fixed depth
+its deterministic completion is predictable, and at growing depth the last
+round is reserved. Thus any candidate can be retained with any prescribed
+probability by randomizing one final row between its intended label and
+the intended label of another position. Rejection creates a duplicate.
+If the cap is full, change the law of an already scheduled row. If no row is
+scheduled, spend one overwrite. The other final rows are deterministic.
+Failed paths remain invalid.
+
+Fix $\delta>0$. Drop candidates with $g(x)>U=2^{-(M-\delta)N}$, losing mass
+at most $\sum g(x)^2/U=o(1)$. Let $w\to1$ be the remaining mass. Take
+$L_*=\lceil2^{(1-M+2\delta)N}\rceil$ independent uniform relabelings of
+the retained sublaw and let $\bar g$ be their average. At each $x$ the
+summands lie in $[0,U]$ with mean $w/n!$. The multiplicative Chernoff bound
+after division by $U$ and a union bound give
+\[
+ \Pr\left\{\min_x\bar g(x)<(1-1/n)w/n!\right\}
+ \le n!\exp\left(-\frac{L_*w}{2n^2 n!U}\right)=o(1).
+\]
+Indeed $L_* /(n!U)\ge2^{\delta N}$. Fix a good list and put $t=(1-1/n)w$.
+On retained candidates $x$ keep with probability $t/(n!\bar g(x))$ using
+the final row above. Under a uniform list index this gives exactly $t/n!$
+at every valid word. For large $n$, use the list with probability $v/t$
+and a fixed failure otherwise. The seed has at most $L_*+1$ values and
+entropy at most $1+(v/t)\log_2 L_*$. Letting $\delta$ decrease proves
+\eqref{eq:H}. The construction can require an enormous deterministic table.
+It cannot set $v=1$ by this thinning step.
+\end{proof}
+
+\section{Exact two-round calculations}\label{sec:finite}
+Let $A_{2,e}(n)$ denote the largest support of a perfect fixed plan.
+For positive $j\le m$, let $a(m,j)$ be the largest product of $j$ positive
+integers with sum $m$. Balancing the parts gives
+$a(m,j)=q^{j-s}(q+1)^s$ for $m=qj+s$, $0\le s<j$.
+Set $a(m,0)=1$, $a(m,j)=0$ for $j>m$, and $P(m)=\max_j a(m,j)$.
+
+\begin{proposition}[Support cap]\label{prop:cap}
+With $k=\min(2e,n)$,
+\begin{equation*}
+ A_{2,e}(n)\le\min\left\{n!,\ n^k\max_{0\le j\le n-k} a(n,j)\right\}.
+ \tag{I}\label{eq:I}
+\end{equation*}
+\end{proposition}
+\begin{proof}
+The last product batch is deterministic given the draft. Otherwise two
+supported permutations would differ in just one slot. Suppose the first
+batch has $g$ nonempty row supports $S_i$. Every vector in their Cartesian
+product is possible and has at most $e$ surplus copies. A matching of
+$s$ pairs in the intersection graph of the supports can force at least
+$s$ surplus copies, even if different pairs choose the same label.
+Thus the endpoints of a maximal matching cover all edges and number at most
+$2e$. If $g\ge k$, remove $k$ rows containing this cover. The remaining
+supports are disjoint and their product is at most $a(n,g-k)$. The removed
+rows cost at most $n^k$. For $g<k$ use $n^g$. Count drafts and cap by $n!$.
+\end{proof}
+
+\subsection{Sharp supports on ten positions}
+\begin{theorem}\label{thm:ten}
+At $n=10$ and $e=0,1,2$ the values of $A_{2,e}(10)$ are respectively
+$36,360,3600$, each attainable with equal masses. Consequently the minimum
+information for $U_{10}$ is $\log_2(10!/(36\cdot10^e))$ in these cases.
+\end{theorem}
+
+\begin{proof}
+Represent a label by the column of rows in which it is allowed. A column of
+size $k\ge1$ can force $k-1$ surplus copies. Two columns covering $h$ rows
+can force at least $h-2$, by assigning each covered row to one of the two
+labels. We bound the product of row sizes using these observations.
+
+\paragraph{Zero or one rewrite.}
+At zero the supports are disjoint, giving $P(10)=36$. With one rewrite,
+columns have size at most two and the two-element columns are pairwise
+intersecting edges. If they share a vertex, delete that row and obtain at most
+$10P(10)=360$. If there are no edges use the disjoint bound. Otherwise the
+edges form a triangle. Indeed, given $ab,ac$, an edge missing $a$ must be
+$bc$, and all other edges meet all three. If $d$ labels touch outside rows
+they are singletons. The outer product is at most $P(d)$, while the three
+core rows have at most $2(10-d)$ incidences. The bound is
+$\max_{0\le d\le10}a(20-2d,3)P(d)=300$.
+
+\paragraph{Two rewrites.}
+Columns have size at most three. Without triples the total incidence count
+gives $P(20)=1458$. For $g<4$ use $10^g\le1000$. Otherwise any two triples
+meet in at least two rows. Either they all lie in four rows, or they contain
+a common pair with at least three different third rows. Indeed, starting with
+$abc,abd$, a triple missing a member of $ab$ must be $acd$ or $bcd$,
+after which no fifth vertex is possible. A single distinct triple fits in
+four rows. In the common-pair case every edge meets the pair, since otherwise
+it must contain all three third rows. Deleting the pair leaves disjoint
+supports and gives the bound $10^2P(10)=3600$.
+
+It remains to consider four rows containing all triples, with at least one
+triple present. A label touching an outside row cannot touch a second outside
+row since such an edge would miss a triple. If $d$ labels touch outside
+rows, these rows have product at most $P(d)$, and at most
+$3(10-d)+d=30-2d$ incidences lie inside. Any slack gives at most
+\[
+ \max_{0\le d\le10} a(29-2d,4)P(d)=3240.
+\]
+At equality with $d=0$ use $a(30,4)=3136$. At equality with $d>0$ every
+internal label is a triple and each outside label is a mixed edge. The inner
+endpoint $u$ of any mixed edge belongs to every triple, since a disjoint
+edge and triple would force three surplus copies. Choose a core row $v$
+outside the intersection of the triples. Every label of $v$ is a triple,
+so $\varnothing\ne S_v\subseteq S_u$. Deleting $u$ leaves worst surplus
+at most one. Any remaining draft can be extended by copying $v$ at $u$,
+adding a surplus copy. The one-rewrite bound on the remaining row product,
+multiplied by ten, gives $3600$.
+
+\paragraph{Attainment.}
+Use disjoint supports of sizes $3,3,4$ for the first three slots, followed
+by $e$ independent uniform digits over all ten labels. Keep the first three
+values. The seven unused labels have $7!\ge10^e$ orders. Use the digits as a
+base-ten index starting at zero into these orders and write the entire suffix
+in round two. Exactly $e$ old slots are used. Uniform rows give $36\cdot10^e$
+equiprobable, distinct terminal words.
+
+For an arbitrary perfect mixture, conditional entropy given the seed is at
+most the log of the support maximum. Conversely, uniformly relabeling the
+alphabet of an equal-mass maximizing plan produces $U_n$ with that conditional
+entropy. Subtract from $N$ to obtain the claimed information cost.
+\end{proof}
+
+The crude bounds \eqref{eq:I} are $36,3600,360000$ for these three budgets.
+The sharper calculations determine one-plan support and hence information.
+They do not determine the two positive-budget static minima at ten positions.
+
+\subsection{Three distinct minima on four positions}
+\begin{theorem}\label{thm:four}
+At $(n,r,e)=(4,2,1)$, $A_{2,1}(4)=18$ and for $Q=U_4$ the exact minima
+in bits are
+\[
+ C=\log_2(4/3)\ <\ G=\hb(1/4)\ <\ J=1 .
+\]
+\end{theorem}
+\begin{proof}
+The one-rewrite argument above gives the upper bound
+$\max\{4P(4),\max_{0\le d\le4}a(8-2d,3)P(d)\}=18$.
+Use independent uniform rows on the two draft rectangles
+\[
+ \mathcal A=\{0,1,2\}\times\{0,1,3\}\times\{2,3\},\qquad
+ \mathcal B=\{0,1\}\times\{0,1,2\}.
+\]
+Index their drafts from zero in lexicographic order, first $\mathcal A$,
+then $\mathcal B$. For the 24 permutations in lexicographic order, assign
+the following draft indices, read across the rows.
+\[
+\begin{array}{rrrrrrrrrrrr}
+3&15&18&5&4&0&10&9&22&7&11&8\\
+12&1&14&13&17&16&21&6&19&2&23&20
+\end{array}
+\]
+Each draft agrees with the corresponding output prefix except in at most
+one position. Invert the list to complete the word. The first rectangle
+attains the support bound, so the relabeling argument gives $C=\log_2(24/18)$.
+Weights $3/4,1/4$ on the two rectangles give exactly $U_4$.
+Every perfect component has at most 18 atoms and hence mixture weight at most
+$18/24$. The vector $(3/4,1/4,0,\ldots)$ majorizes every admissible seed law.
+Entropy is Schur concave, giving the claimed minimum, and at least two plans
+are necessary. The strict inequalities follow directly.
+\end{proof}
+
+\subsection{A finite check on the failure allowance}\label{sec:menus}
+The optimum private diversity is nondecreasing in the allowed number of
+rewrites since a plan can ignore extra capacity. A particular strategy can
+lose diversity as the budget grows.
+Here is a fully specified example, independent of the model experiment below.
+
+Use ten labels $0,\ldots,9$ with $e=0,1,2$. For $r=2,3,4$ the fresh batch
+sizes before the final round are respectively $(6)$, $(4,4)$ and $(3,3,4)$.
+In each batch retain the first copy of each old label. Repair at most $e$
+surplus slots, in position order, by reserving the lowest missing labels.
+Let $P$ be the sorted list of still unused labels, indexed from zero.
+For $m$ fresh slots give row zero the choices $P[0],P[1],P[2]$. For
+$1\le j<m$ give row $j$ the choices
+\[
+ P[0],\quad P[j],\quad P[1+(j\bmod(|P|-1))].
+\]
+Slots are filled in order. The pool contains at least the number of remaining
+blanks, which is at least $m$ and at least four in these batches. All choices
+have strictly positive probabilities and rows are independent. In the final
+round repair at most $e$ surplus copies and then fill all blanks with the
+lowest missing labels in order.
+
+\begin{proposition}\label{prop:witness}
+For all nine choices of $(r,e)$ the preceding plan has $0<v<1$.
+\end{proposition}
+\begin{proof}
+In every stochastic batch choose $P[0]$ at row zero and the \emph{second}
+option $P[j]$ at each row $1\le j<m$. These are distinct missing labels.
+No surplus arises and final completion succeeds. For failure follow this path
+until the last stochastic batch, then choose $P[0]$ at every row of that
+batch. The surplus is $m-1$, respectively $5,3,3$, always greater than $e$.
+The last round cannot clear it. Both paths have positive probability.
+\end{proof}
+
+With uniform choices $v=265/729$ for $(r,e)=(2,1)$. At $r=3$ changing
+$e$ from one to two raises validity from $4132/6561$ to $718/729$, yet
+conditional collision entropy falls from $8.9620$ to $8.6832$ bits. The
+budget changes the pools and hence the law of this particular strategy.
+
+\subsection{Evaluating the fixed-depth rate}\label{sec:three}
+The ten-position calculations above concern a fixed size. To see how to
+evaluate the limiting optimization independently of any menu, consider
+$r=3$ and $c=1/10$. We obtain
+\[
+ 0.871166492883720 < \Mf < 0.871166492883721,
+ \qquad \Mp=0.3.
+\]
+Write the increments as $x,y$ and $s=x+y\le1$. In the second update
+of \eqref{eq:rec}, lower the occupied fraction to $s-c$ and replace
+the inherited redundancy by $x-1+\exp(-x)-c$. The latter can be negative,
+but the relaxed pool is $\exp(-x)>0$. On the segment from the relaxed to
+the actual state the pool stays positive and the derivatives in occupancy
+and inherited redundancy remain nonnegative. Thus
+\[
+ d_2\ge s-1-c+\exp(-x-y\exp x).
+\]
+At fixed $s$ the function $x+(s-x)\exp x$ has second derivative
+$(s-x-2)\exp x<0$, so its maximum is at $y=1-\exp(-x)$.
+The necessary condition $d_2\le c$ therefore reduces, with
+$s=x+1-\exp(-x)$, to
+\[
+ x+1-\exp(-x)+\exp(1-x-\exp x)\le1+2c .
+\]
+The derivative on the left is
+$(1+\exp x)(\exp(-x)-\exp(1-x-\exp x))>0$ for $x>0$.
+The boundary root lies between $0.4861537429652577$ and
+$0.4861537429652578$. There $x,y>c$ and $x-1+\exp(-x)>c$, so
+both relaxations are equalities and the bound is attained. The companion
+program brackets the root with rational alternating Taylor sums, using
+degrees 24 and 25 for $\exp(-t)$ on $[0,1]$ and halving the argument
+before squaring for the nested exponential.
+
+\section{A five-slot negative control for masked diffusion}\label{sec:pilot}
+The asymptotic bounds allow any predictable product kernels. Whether a trained
+model yields evidence of a large information requirement on short outputs is a
+separate question. We tested a specific prediction on LLaDA-8B-Instruct~\cite{llada}.
+Would serial filling produce enough valid, diverse words to rule out every
+mixture of four one-round product distributions on at least half the prompts
+in \emph{each} of two families? The sum constraint need not be an all-different constraint.
+For this comparison we use a separate finite one-round bound that applies
+to both families.
+
+\subsection{A one-round certificate}
+Let $\mathcal C$ be a nonempty subset of five-coordinate words with at most
+one valid point on every coordinate line. Both permutations and words of
+prescribed sum satisfy this property. A product component refers to a product
+of five possibly different categorical laws. A mixture may use arbitrary
+weights. Recall that $\chi$ is the probability that two independent raw
+outputs agree \emph{and} are valid.
+
+\begin{proposition}\label{prop:floor}
+For $v>0$, a mixture of $K$ product components satisfies
+\begin{equation}\label{eq:floor}
+ K\ge L_1(v,\chi)=\frac{\max\{[2v-1]_+^2,v^6\}}{\chi}.
+\end{equation}
+For permutations of five symbols one may strengthen this to
+$L_1^+=\max\{L_1,v^3/(4.608\chi)\}$.
+\end{proposition}
+\begin{proof}
+First, a product law with valid mass $u>1/2$ has a valid atom of mass at
+least $2u-1$. Induct on the number of coordinates, starting with a singleton
+valid set in one dimension. Slice by the last coordinate. Let $p_j$ be its
+probabilities and $q_j$ the product masses of the valid slices on the other
+coordinates. The slices are disjoint by the line property, so $\sum q_j\le1$.
+Since $u=\sum p_j q_j>1/2$, some slice has $q_j=q>1/2$. With $p=p_j$,
+\[
+ u\le pq+(1-p)(1-q),\qquad 2u-1\le(2p-1)(2q-1)\le p(2q-1).
+\]
+Apply induction in that slice. Selecting one such valid atom per component
+where possible yields at most $K$ words of mixture mass at least $[2v-1]_+$
+in total, by convexity. Cauchy--Schwarz gives the first term of \eqref{eq:floor}.
+
+For a product $P=\prod_i p_i$, let $P_{-j}$ omit the $j$th factor.
+Projection off any one coordinate is injective on $\mathcal C$, so
+H\"older's inequality gives
+\[
+ \sum_{x\in\mathcal C}P(x)^{4/5}
+ =\sum_{x\in\mathcal C}\prod_{j=1}^5 P_{-j}(x_{-j})^{1/5}
+ \le \prod_{j=1}^5\left(\sum_{x\in\mathcal C}P_{-j}(x_{-j})\right)^{1/5}
+ \le1.
+\]
+For the mixture, subadditivity of the power and concavity on the weights give
+$\sum_{\mathcal C} Q^{4/5}\le K^{1/5}$. Interpolation gives
+$v\le(\sum_{\mathcal C}Q^{4/5})^{5/6}\chi^{1/6}$.
+
+For permutations the permanent of the matrix of square roots of row
+probabilities is at most $5!/5^{5/2}$ by Carlen, Lieb and Loss~\cite{cll}.
+Thus $\sum_{\mathcal C}\sqrt Q\le\sqrt K\,5!/5^{5/2}$.
+Use $v^3\le(\sum_{\mathcal C}\sqrt Q)^2\chi$ and
+$(5!)^2/5^5=4.608$.
+\end{proof}
+
+\subsection{Protocol and decision rule}
+We used 24 fixed scheduling prompts and 24 fixed allocation prompts. Each
+asked for one symbol per person in the given order, with optional preferences.
+The first family required five different letters A through E, the second five
+digits from $0$ through $4$ summing to ten. Among $5^5=3125$ words the
+numbers of valid words $M_0$ are $120$ and $381$, respectively. We normalized
+the masked-position logits over the five legal bare symbol tokens at temperature
+one. The answer prefix for each name ended in a colon and a separate space.
+No used letters or infeasible sums were removed, and invalid words were retained.
+The checkpoint ran in BF16 with bidirectional attention on one A100, with
+softmax in FP32 and renormalization and subsequent calculations in FP64.
+
+The primary law fills the five slots in order, conditioning on the visible
+prefix. The controls are a simultaneous product from the fully masked input
+and an equal mixture of four such products under fixed paraphrases. A fourth
+law, evaluated by enumeration only, chooses either the first pair or the last
+pair with equal probability, fills that pair independently and then fills the
+remaining three independently. The five serial stages require
+$1+5+25+125+625=781$ input states. Three further roots and the 25 last-pair
+states give 809 distinct inputs per prompt. In total we evaluated $38{,}832$
+useful masked states and enumerated $48\cdot4\cdot3125=600{,}000$
+prompt--law--word probabilities. Reported table values are finite sums from
+the cached kernels subject to floating-point rounding.
+
+For each of the three sampled laws on each prompt, draws from the marginalized
+table supplied $10{,}000$ single outputs and $10{,}000$ disjoint pairs, for
+$4{,}320{,}000$ raw outputs in total. The two members of a pair are independent,
+including their latent choices. An estimator with anonymized arm labels
+counted valid singles $Y$ and equal valid pairs $B$. Under independent sampling
+these have binomial parameters $(10{,}000,v)$ and $(10{,}000,\chi)$.
+We used one-sided Clopper--Pearson limits~\cite{cp} with tail probability
+$0.05/(48\cdot3\cdot2)=1/5760$ for each bound. A union bound gives simultaneous
+coverage of at least $95\%$ under this sampling model. To cover categorical
+simulation error, reduce the lower validity endpoint by $10^{-10}$ and
+increase the upper collision endpoint by $2\cdot10^{-10}$, clipping to
+$[0,1]$. Insert these endpoints into \eqref{eq:floor} to get the conservative
+sample statistic $\widehat L_1$.
+
+The prespecified rule required $\widehat L_1>4$ on at least 12 of 24
+serial prompts in \emph{each} family. Product and four-component controls
+had to stay at or below one and four, respectively. The permutation refinement
+$L_1^+$ was secondary. Each prompt was scored separately.
+
+\subsection{Results and interpretation}
+\begin{table}[ht]
+\centering
+\caption{Serial filling on the fixed prompts. The first two rows partition the
+misses by the population statistic of the cached table. The mean drop is
+the mean of $L_1-\widehat L_1$ over the 24 prompts.}
+\label{tab:pilot}
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}lrr@{}}
+\toprule
+ & Permutation & Sum ten\\
+\midrule
+Validity at or below $(4/M_0)^{1/4}$ & $20/24$ & $12/24$\\
+Above that threshold, insufficient diversity & $4/24$ & $12/24$\\
+\midrule
+Table $L_1>4$ & $0/24$ & $0/24$\\
+Sample $\widehat L_1>4$ & $0/24$ & $0/24$\\
+Largest table $L_1$ & $2.8061$ & $1.1977$\\
+Largest sample $\widehat L_1$ & $2.5798$ & $1.1587$\\
+Mean drop & $0.1244$ & $0.0476$\\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Neither family reached the required count. All sampled controls respected
+their caps. The full tables also had zero primary detections, so the
+simultaneous confidence correction alone cannot explain the miss. For
+$M_0$ valid words, $\chi\ge v^2/M_0$. Below $v=1/2$ this implies
+$L_1\le M_0v^4$. Hence $v$ must exceed $0.4273$ for permutations or
+$0.3201$ for sums (thresholds rounded) to beat four in these families.
+The remaining prompts failed through concentration of valid mass.
+The stronger permutation statistic exceeded four on one table
+($L_1^+=4.0812$) and on no sampled prompt.
+
+These results refute the stated detection prediction at this budget.
+For comparison, uniform sampling on the valid set gives $L_1=M_0$,
+attainable in five serial steps by exact conditional sampling. The observed
+laws are far below that benchmark on this statistic. A small lower bound
+cannot certify the existence of a four-product representation. The secondary
+exception illustrates this limitation directly. The experiment concerns one
+checkpoint, fixed prompts and a prescribed decoder without rewrites. It
+neither estimates the optimal rewrite rates nor supports an inference about
+all neural samplers, native confidence remasking or inference time.
+
+\section{Scope and verification}
+The gap between perfect validity and a fixed failure allowance leaves a
+question about vanishing failure probabilities. At what scale do increasingly
+rare collision patterns begin to control the information cost? The proof
+of \eqref{eq:G} sees a single adverse path, whereas the proof of
+\eqref{eq:C} measures typical accumulated loss. Neither argument alone
+determines that intermediate tradeoff. The perfect static cost at growing
+depth with $\beta<1$ and $er$ of order $n$ or larger is not determined by \eqref{eq:F}.
+
+The companion program checks the four-position support bound by exhaustive
+rectangle enumeration, the draft assignment and weights, and the ten-position
+arithmetic bounds and attaining plans. It enumerates the nine uniform-menu
+laws of Section~\ref{sec:menus}, checks their two witness paths, and tests
+rate identities and finite instances of the loss and queue calculations.
+It also recomputes the diagnostic summary from numerical sufficient statistics.
+These checks do not prove the asymptotic arguments or rerun model inference.
+
+\section*{Acknowledgments}
+This work was developed with AI assistance from Antigravity and Codex for proof exploration, computational verification, and manuscript drafting. All mathematical claims, derivations, and final text were verified by the authors, who take full responsibility for the content.
+
+\begin{thebibliography}{99}
+\small\raggedright
+\setlength{\itemsep}{4pt plus 1pt}
+\bibitem{cll}
+E. A. Carlen, E. H. Lieb, and M. Loss.
+An inequality of Hadamard type for permanents.
+\emph{Methods and Applications of Analysis} \textbf{13}(1), 1--18, 2006.
+\doi{10.4310/MAA.2006.v13.n1.a1}.
+
+\bibitem{cp}
+C. J. Clopper and E. S. Pearson.
+The use of confidence or fiducial limits illustrated in the case of the binomial.
+\emph{Biometrika} \textbf{26}(4), 404--413, 1934.
+\doi{10.1093/biomet/26.4.404}.
+
+\bibitem{dmitriev}
+D. Dmitriev, Z. Huang, and Y. Wei.
+Provably adaptive sampling with uniform and remasking discrete diffusion models.
+\arx{2608.23554}, 2026.
+
+\bibitem{egorychev}
+G. P. Egorychev.
+The solution of van der Waerden's problem for permanents.
+\emph{Advances in Mathematics} \textbf{42}(3), 299--305, 1981.
+\doi{10.1016/0001-8708(81)90044-X}.
+
+\bibitem{huang}
+H. Huang.
+Shared randomness and parallel rounds in permutation sampling.
+\arx{2611.01028}, 2026.
+
+\bibitem{jiang}
+H. Jiang, N. Haghtalab, and L. Chen.
+Diffusion language models are provably optimal parallel samplers.
+In \href{https://proceedings.iclr.cc/paper_files/paper/2026/hash/2f992baabfee60ab6add5e4f63b414b1-Abstract-Conference.html}{\emph{International Conference on Learning Representations}}, 2026.
+
+\bibitem{kumar}
+G. R. Kumar, C. T. Li, and A. El Gamal.
+Exact common information.
+In \emph{IEEE International Symposium on Information Theory}, 161--165, 2014.
+\doi{10.1109/ISIT.2014.6874815}.
+
+\bibitem{li}
+D. Li, B. Jin, and X. Wei.
+Randomization beyond deterministic adaptivity in parallel sampling.
+\arx{2610.03335}, 2026.
+
+\bibitem{llada}
+S. Nie, F. Zhu, Z. You, X. Zhang, J. Ou, J. Hu, J. Zhou, Y. Lin, J.-R. Wen, and C. Li.
+Large language diffusion models.
+\emph{Advances in Neural Information Processing Systems} \textbf{38}, 2025.
+\doi{10.52202/085713-1689}.
+\href{https://huggingface.co/GSAI-ML/LLaDA-8B-Instruct}{LLaDA-8B-Instruct model card}.
+
+\bibitem{wen}
+C. Wen, W. Liang, J. Lu, and Z. Lin.
+Serial depth of adaptive parallel sampling: Lower bounds and schedules for masked
+diffusion models. \arx{2608.25505}, 2026.
+
+\bibitem{wu}
+T. Wu.
+KL before and after mixing: A round-complexity separation in parallel sampling.
+\arx{2610.13924}, 2026.
+
+\bibitem{wyner}
+A. D. Wyner.
+The common information of two dependent random variables.
+\emph{IEEE Transactions on Information Theory} \textbf{21}(2), 163--179, 1975.
+\doi{10.1109/TIT.1975.1055346}.
+
+\bibitem{yu}
+L. Yu and V. Y. F. Tan.
+On exact and $\infty$-R\'enyi common informations.
+\emph{IEEE Transactions on Information Theory} \textbf{66}(6), 3366--3406, 2020.
+\doi{10.1109/TIT.2020.2970396}.
+\end{thebibliography}
+\end{document}

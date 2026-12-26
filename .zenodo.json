@@ -1,0 +1,28 @@
+{
+  "title": "Information Bounds for Parallel Permutation Sampling with Bounded Rewrites",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "publication_date": "2026-12-26",
+  "version": "1.0.0",
+  "language": "eng",
+  "access_right": "open",
+  "license": "cc-by-4.0",
+  "creators": [
+    {
+      "name": "Wu, Peiwei",
+      "orcid": "0009-0008-3096-1669"
+    },
+    {
+      "name": "Peng, Qian",
+      "orcid": "0009-0009-2486-2485"
+    }
+  ],
+  "description": "We determine the leading information cost of parallel permutation sampling with conditionally independent draws, full access to earlier proposals and a per-round bound on rewrites. With one rewrite per round and depth asymptotic to the square root of the permutation size, exact uniform sampling requires one quarter of the permutation entropy in seed-output mutual information and one half in static seed entropy. We also determine the rates under a fixed failure allowance, prove a converse for disjoint all-different constraints with a pooled rewrite budget, and give sharp two-round support bounds on four and ten positions.",
+  "keywords": [
+    "parallel sampling",
+    "bounded rewrites",
+    "permutation sampling",
+    "common information",
+    "masked discrete diffusion"
+  ]
+}

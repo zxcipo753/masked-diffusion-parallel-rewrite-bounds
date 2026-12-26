@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+message: "Please cite the accompanying manuscript when using these results or checks."
+type: software
+title: "Information Bounds for Parallel Permutation Sampling with Bounded Rewrites"
+version: "1.0.0"
+date-released: "2026-12-26"
+authors:
+  - family-names: Wu
+    given-names: Peiwei
+    orcid: "https://orcid.org/0009-0008-3096-1669"
+  - family-names: Peng
+    given-names: Qian
+    email: "qianpeng@student.unimelb.edu.au"
+    orcid: "https://orcid.org/0009-0009-2486-2485"
+contact:
+  - family-names: Peng
+    given-names: Qian
+    email: "qianpeng@student.unimelb.edu.au"
+license: MIT
+keywords:
+  - parallel sampling
+  - bounded rewrites
+  - permutation sampling
+  - common information
+  - masked discrete diffusion
+preferred-citation:
+  type: unpublished
+  title: "Information Bounds for Parallel Permutation Sampling with Bounded Rewrites"
+  year: 2026
+  month: 12
+  authors:
+    - family-names: Wu
+      given-names: Peiwei
+      orcid: "https://orcid.org/0009-0008-3096-1669"
+    - family-names: Peng
+      given-names: Qian
+      email: "qianpeng@student.unimelb.edu.au"
+      orcid: "https://orcid.org/0009-0009-2486-2485"
+  license: CC-BY-4.0
